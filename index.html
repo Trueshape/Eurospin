@@ -255,6 +255,49 @@
     margin:0 2px;
   }
 
+  .stagione{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:12px;
+    padding:0 24px 6px;
+    position:relative;
+  }
+  .st-label{
+    font-size:11px;
+    font-weight:700;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color: var(--ink-faint);
+    transition: color .15s;
+  }
+  .st-label small{ display:block; font-family:'Courier New', monospace; font-size:10px; letter-spacing:0.04em; text-align:center; }
+  .st-label.attivo{ color: var(--stamp-blue); }
+  .switch{ position:relative; display:inline-block; cursor:pointer; }
+  .switch input{ position:absolute; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; }
+  .switch-track{
+    display:block;
+    width:46px;
+    height:26px;
+    border-radius:13px;
+    background: var(--ink-faint);
+    border:1.5px solid var(--ink);
+    position:relative;
+    transition: background .15s;
+  }
+  .switch-knob{
+    position:absolute;
+    top:2px; left:2px;
+    width:19px; height:19px;
+    border-radius:50%;
+    background: var(--paper);
+    border:1.5px solid var(--ink);
+    transition: transform .15s;
+  }
+  .switch input:checked + .switch-track{ background: var(--stamp-blue); }
+  .switch input:checked + .switch-track .switch-knob{ transform: translateX(20px); }
+  .switch input:focus-visible + .switch-track{ outline:2px solid var(--stamp-red); outline-offset:2px; }
+
   .exit-row{
     display:flex;
     justify-content:center;
@@ -549,6 +592,9 @@
     .stamp .flap{ font-size:4.4dvh; margin:1px 0; }
     .stamp .flap small{ font-size:1.95dvh; }
 
+    .stagione{ padding:0 4vw 0.6dvh; gap:10px; }
+    .st-label{ font-size:1.3dvh; }
+    .st-label small{ font-size:1.1dvh; }
     .exit-row{ flex:0 0 auto; padding:0.5dvh 4vw 1.2dvh; gap:5px; }
     .exit-label{ font-size:1.3dvh; }
     .exit-value{ font-size:2.1dvh; }
@@ -581,6 +627,15 @@
   <div class="tag">
     <div class="tape tape-left"></div>
     <div class="tape tape-right"></div>
+
+    <div class="stagione">
+      <span class="st-label" id="stInv">Invernale<small>20:00</small></span>
+      <label class="switch">
+        <input type="checkbox" id="estivo" role="switch" checked aria-label="Orario estivo (inizio 20:30) o invernale (inizio 20:00)">
+        <span class="switch-track"><span class="switch-knob"></span></span>
+      </label>
+      <span class="st-label" id="stEst">Estivo<small>20:30</small></span>
+    </div>
 
     <div class="manifest">
       <div class="line">
@@ -678,6 +733,13 @@
   const colli = $('colli'), colliOra = $('colliOra'), persone = $('persone');
   const oreLavoro = $('oreLavoro'), soglia = $('soglia');
   const orarioInizio = $('orarioInizio'), orarioUscita = $('orarioUscita');
+  const estivo = $('estivo'), stInv = $('stInv'), stEst = $('stEst');
+  const ORARIO_ESTIVO = '20:30', ORARIO_INVERNALE = '20:00';
+
+  function aggiornaStagioneLabel(){
+    stEst.classList.toggle('attivo', estivo.checked);
+    stInv.classList.toggle('attivo', !estivo.checked);
+  }
   const deltaColli = $('deltaColli');
   const history = $('history');
 
@@ -693,6 +755,7 @@
       colli: colli.value,
       persone: persone.value,
       orarioInizio: orarioInizio.value,
+      estivo: estivo.checked,
       history: historyEntries,
       uscite: usciteAnticipate
     };
@@ -790,6 +853,13 @@
   }
 
   [colli, colliOra, persone, orarioInizio].forEach(el => el.addEventListener('input', calcola));
+
+  // switch orario estivo (inizio 20:30) / invernale (inizio 20:00)
+  estivo.addEventListener('change', () => {
+    orarioInizio.value = estivo.checked ? ORARIO_ESTIVO : ORARIO_INVERNALE;
+    aggiornaStagioneLabel();
+    calcola();
+  });
 
   $('personeMinus').addEventListener('click', () => {
     const val = Math.max(1, (parseInt(persone.value) || 1) - 1);
@@ -1009,6 +1079,7 @@
         if(state.colli !== undefined && state.colli !== '') colli.value = state.colli;
         if(state.persone !== undefined && state.persone !== '') persone.value = state.persone;
         if(state.orarioInizio) orarioInizio.value = state.orarioInizio;
+        if(typeof state.estivo === 'boolean') estivo.checked = state.estivo;
         historyEntries = Array.isArray(state.history) ? state.history : [];
         usciteAnticipate = Array.isArray(state.uscite) ? state.uscite : [];
       }
@@ -1019,6 +1090,7 @@
     pruneScaduti();
     renderHistoryFromStorage();
     renderUscite();
+    aggiornaStagioneLabel();
     salvataggioSospeso = false;
   }
 

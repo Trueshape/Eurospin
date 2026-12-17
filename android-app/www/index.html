@@ -430,6 +430,25 @@
     border-color: var(--stamp-red);
     background:#fff;
   }
+  .uscite-controls input[type=number]{
+    flex:0 0 52px;
+    width:52px;
+    background: var(--paper-2);
+    border:1.5px solid var(--ink);
+    border-radius:3px;
+    color: var(--ink);
+    font-family:'Courier New', monospace;
+    font-weight:700;
+    font-size:15px;
+    padding:6px 4px;
+    text-align:center;
+    outline:none;
+    color-scheme: light;
+  }
+  .uscite-controls input[type=number]:focus{ border-color: var(--stamp-red); background:#fff; }
+  .uscite-list .u-warn{ margin-left:6px; font-family: Arial, sans-serif; font-size:10px; font-weight:700; color: var(--stamp-red); }
+  .var-row[hidden]{ display:none; }
+  .var-row{ padding-top:0; }
   .uscite-controls select{
     flex:1 1 110px;
     background: var(--paper-2);
@@ -608,13 +627,19 @@
       <span class="exit-value" id="orarioUscita">03:10</span>
     </div>
 
+    <div class="exit-row var-row" id="variazioniRow" hidden>
+      <span class="exit-label">Con variazioni</span>
+      <span class="exit-value" id="uscitaVariazioni">--:--</span>
+    </div>
+
     <details class="altro">
-      <summary>Altro</summary>
+      <summary>Altro<span id="altroBadge"></span></summary>
       <div class="altro-body">
         <div class="uscite-block">
           <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo</small></div>
           <div class="uscite-controls">
             <input type="time" id="usciteOrario">
+            <input type="number" id="usciteNum" value="1" min="1" step="1" aria-label="Numero di persone">
             <select id="usciteTipo">
               <option value="esce">Esce prima</option>
               <option value="entra">Entra dopo</option>
@@ -798,7 +823,12 @@
   const usciteTipoInput = $('usciteTipo');
   const usciteListEl = $('usciteList');
   const usciteOutputEl = $('usciteOutput');
-  let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra"}
+  const usciteNumInput = $('usciteNum');
+  const variazioniRow = $('variazioniRow');
+  const uscitaVariazioni = $('uscitaVariazioni');
+  const altroBadge = $('altroBadge');
+  const MAX_TURNO_MIN = 12 * 60; // oltre 12 ore dall'inizio = fuori turno
+  let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra", n:numero persone}
 
   function toMinuti(hStr){
     if(!hStr) return null;
@@ -807,23 +837,34 @@
     return h * 60 + m;
   }
 
+  function fuoriTurno(ev){
+    // l'orario è relativo all'inizio turno (anche a cavallo della mezzanotte):
+    // se cade più di 12 ore dopo l'inizio non può essere dello stesso turno
+    const inizio = toMinuti(orarioInizio.value);
+    const m = toMinuti(ev.orario);
+    if(inizio === null || m === null) return false;
+    return ((m - inizio + 1440) % 1440) > MAX_TURNO_MIN;
+  }
+
   function renderUscite(){
     usciteListEl.innerHTML = '';
     usciteAnticipate.forEach((ev, idx) => {
       const li = document.createElement('li');
-      const tipoLabel = ev.tipo === 'entra' ? 'Entra' : 'Esce';
+      const n = ev.n || 1;
+      const tipoLabel = (ev.tipo === 'entra' ? 'Entra' : 'Esce') + (n > 1 ? ' ×' + n : '');
+      const fuori = fuoriTurno(ev);
       li.innerHTML = `
-        <span><span class="u-time">${ev.orario}</span><span class="u-tipo ${ev.tipo}">${tipoLabel}</span></span>
+        <span><span class="u-time">${ev.orario}</span><span class="u-tipo ${ev.tipo}">${tipoLabel}</span>${fuori ? '<span class="u-warn" title="Più di 12 ore dopo l\'inizio turno: ignorata nel calcolo">⚠ fuori turno</span>' : ''}</span>
         <button type="button" class="u-del" aria-label="Rimuovi questa variazione">&times;</button>
       `;
       li.querySelector('.u-del').addEventListener('click', () => {
         usciteAnticipate.splice(idx, 1);
-        renderUscite();
         recalcUscite();
         saveState();
       });
       usciteListEl.appendChild(li);
     });
+    altroBadge.textContent = usciteAnticipate.length ? ` · ${usciteAnticipate.length} variazion${usciteAnticipate.length === 1 ? 'e' : 'i'}` : '';
   }
 
   function formatOreMin(totMin){
@@ -840,7 +881,19 @@
     return `${String(h).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
   }
 
+  function mostraVariazioniTop(finishMin){
+    if(finishMin === null){
+      variazioniRow.hidden = true;
+      return;
+    }
+    uscitaVariazioni.textContent = formatOrario(finishMin);
+    variazioniRow.hidden = false;
+  }
+
   function recalcUscite(){
+    mostraVariazioniTop(null);
+    renderUscite();
+
     if(usciteAnticipate.length === 0){
       usciteOutputEl.innerHTML = '<span class="uo-empty">Nessuna variazione inserita.</span>';
       return;
@@ -856,21 +909,29 @@
       return;
     }
 
-    // ordina le variazioni in ordine cronologico rispetto all'inizio turno
+    // ordina le variazioni in ordine cronologico rispetto all'inizio turno;
+    // quelle fuori turno (oltre 12 ore dall'inizio) vengono ignorate
+    const ignorate = usciteAnticipate.filter(fuoriTurno).length;
     const eventi = usciteAnticipate
+      .filter(ev => !fuoriTurno(ev))
       .map(ev => {
         const m = toMinuti(ev.orario);
         if(m === null) return null;
         let delta = m - inizioMin;
         if(delta < 0) delta += 24 * 60; // gestisce il cambio giorno
-        return { min: inizioMin + delta, tipo: ev.tipo };
+        return { min: inizioMin + delta, tipo: ev.tipo, n: ev.n || 1 };
       })
       .filter(ev => ev !== null)
-      .sort((a, b) => a.min - b.min);
+      .sort((a, b) => (a.min - b.min) || ((a.tipo === 'entra' ? 0 : 1) - (b.tipo === 'entra' ? 0 : 1)));
+
+    if(eventi.length === 0){
+      usciteOutputEl.innerHTML = '<span class="uo-empty">Tutte le variazioni sono fuori turno (oltre 12 ore dall\'inizio): controlla gli orari.</span>';
+      return;
+    }
 
     // pTot è il totale della squadra, compresi quelli che entrano dopo:
     // all'inizio ci sono solo quelli che NON entrano in ritardo
-    const nEntrano = eventi.filter(ev => ev.tipo === 'entra').length;
+    const nEntrano = eventi.filter(ev => ev.tipo === 'entra').reduce((s, ev) => s + ev.n, 0);
     if(nEntrano > pTot){
       usciteOutputEl.innerHTML = '<span class="uo-empty">Le entrate posticipate sono più delle persone totali.</span>';
       return;
@@ -893,7 +954,7 @@
         colliFatti += capacita;
       }
       tCorrente = ev.min;
-      rate += (ev.tipo === 'entra' ? ch : -ch);
+      rate += (ev.tipo === 'entra' ? 1 : -1) * ev.n * ch;
       if(rate <= 0) break;
     }
 
@@ -914,18 +975,21 @@
     const prossimaSogliaMinUscite = quartiUscite * 15;
     const colliProxSogliaUscite = Math.max(0, Math.round((prossimaSogliaMinUscite - durataTotaleMin) / 60 * rate));
 
+    mostraVariazioniTop(finishMin);
     usciteOutputEl.innerHTML =
       `Nuova durata stimata: <strong>${formatOreMin(durataTotaleMin)}</strong><br>` +
       `Uscita team stimata: <strong>${formatOrario(finishMin)}</strong><br>` +
-      `Colli alla prossima soglia: <strong>${colliProxSogliaUscite}</strong>`;
+      `Colli alla prossima soglia: <strong>${colliProxSogliaUscite}</strong>` +
+      (ignorate ? `<br><span class="uo-empty">${ignorate} variazion${ignorate === 1 ? 'e ignorata' : 'i ignorate'} (fuori turno)</span>` : '');
   }
 
   $('usciteAddBtn').addEventListener('click', () => {
     const val = usciteOrarioInput.value;
     if(!val) return;
-    usciteAnticipate.push({ orario: val, tipo: usciteTipoInput.value, ts: Date.now() });
+    const n = Math.max(1, parseInt(usciteNumInput.value) || 1);
+    usciteAnticipate.push({ orario: val, tipo: usciteTipoInput.value, n, ts: Date.now() });
     usciteOrarioInput.value = '';
-    renderUscite();
+    usciteNumInput.value = 1;
     recalcUscite();
     saveState();
   });

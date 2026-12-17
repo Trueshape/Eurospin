@@ -682,7 +682,7 @@
         <span class="val">
           <span class="stepper">
             <button type="button" class="step-btn" id="personeMinus" aria-label="Diminuisci persone">&minus;</button>
-            <input type="number" id="persone" value="5" min="1" max="99" step="1" inputmode="numeric">
+            <input type="number" id="persone" value="5" min="1" max="9" step="1" inputmode="numeric">
             <button type="button" class="step-btn" id="personePlus" aria-label="Aumenta persone">&plus;</button>
           </span>
         </span>
@@ -741,7 +741,7 @@
           <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo</small></div>
           <div class="uscite-controls">
             <input type="time" id="usciteOrario">
-            <input type="number" id="usciteNum" value="1" min="1" max="99" step="1" inputmode="numeric" aria-label="Numero di persone">
+            <input type="number" id="usciteNum" value="1" min="1" max="9" step="1" inputmode="numeric" aria-label="Numero di persone">
             <select id="usciteTipo">
               <option value="esce">Esce prima</option>
               <option value="entra">Entra dopo</option>
@@ -779,7 +779,7 @@
   const ORARIO_ESTIVO = '20:30', ORARIO_INVERNALE = '20:00';
 
   // ---- Limiti e validazione dei numeri ----
-  const COLLI_MAX = 5000, PERSONE_MAX = 99, COLLI_ORA_MAX = 1000;
+  const COLLI_MAX = 5000, PERSONE_MAX = 9, COLLI_ORA_MAX = 1000;
   let sogliaBase = '—';
   const SOGLIA_NOTE_BASE = "colli al prossimo quarto d'ora";
   const sogliaNote = $('sogliaNote');

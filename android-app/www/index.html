@@ -616,6 +616,46 @@
     .uscite-controls select{ font-size:1.5dvh; padding:0.6dvh 6px; }
     .uscite-output{ font-size:1.3dvh; }
   }
+
+  /* ---- Animazioni ---- */
+  @keyframes scende{ from{ opacity:0; transform:translateY(-26px); } to{ opacity:1; transform:none; } }
+  .page{ animation: scende .5s cubic-bezier(.2,.8,.2,1) backwards; }
+  @keyframes attacca-sx{
+    from{ opacity:0; transform:rotate(-38deg) translateY(-14px) scale(1.2); }
+    to{ opacity:.85; transform:rotate(-38deg); }
+  }
+  @keyframes attacca-dx{
+    from{ opacity:0; transform:rotate(38deg) translateY(-14px) scale(1.2); }
+    to{ opacity:.85; transform:rotate(38deg); }
+  }
+  .tape-left{ animation: attacca-sx .35s .4s ease-out backwards; }
+  .tape-right{ animation: attacca-dx .35s .5s ease-out backwards; }
+
+  @keyframes timbra{
+    0%{ transform:rotate(-5deg) scale(1.12); }
+    55%{ transform:rotate(-5deg) scale(.97); }
+    100%{ transform:rotate(-5deg) scale(1); }
+  }
+  .stamp.timbra{ animation: timbra .28s ease-out; }
+
+  @keyframes lampo{ 0%{ background:rgba(47,77,99,.30); } 100%{ background:rgba(47,77,99,0); } }
+  .lampo{ animation: lampo .6s ease-out; }
+
+  @keyframes segno{ from{ transform:rotate(-90deg); opacity:.2; } to{ transform:none; opacity:1; } }
+  .altro[open] summary::after{ animation: segno .24s ease-out; }
+
+  @keyframes riga-entra{ from{ opacity:0; transform:translateX(-12px); } to{ opacity:1; transform:none; } }
+  @keyframes riga-esce{ to{ opacity:0; transform:translateX(16px); } }
+  .entra-anim{ animation: riga-entra .22s ease-out; }
+  .uscendo{ animation: riga-esce .19s ease-in forwards; pointer-events:none; }
+
+  @keyframes compare{ from{ opacity:0; transform:translateY(-6px); } to{ opacity:1; transform:none; } }
+  .var-row:not([hidden]){ animation: compare .25s ease-out; }
+
+  /* chi ha attivato "riduci animazioni" sul telefono non vede movimenti */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after{ animation:none !important; transition:none !important; }
+  }
 </style>
 </head>
 <body>
@@ -775,6 +815,63 @@
     });
   }
 
+
+  // ---- Animazioni ----
+  const RIDUCI_MOVIMENTO = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let appPronta = false; // i lampi sui valori partono solo dopo il primo caricamento
+  const stampEl = document.querySelector('.stamp');
+
+  function anima(el, cls){
+    if(RIDUCI_MOVIMENTO.matches) return;
+    el.classList.remove(cls);
+    void el.offsetWidth; // riavvia l'animazione anche se la classe c'era già
+    el.classList.add(cls);
+  }
+  function impostaTesto(el, testo){
+    const cambiato = el.textContent !== testo;
+    el.textContent = testo;
+    if(cambiato && appPronta) anima(el, 'lampo');
+  }
+  function impostaOre(html){
+    if(oreLavoro.innerHTML === html) return;
+    oreLavoro.innerHTML = html;
+    if(appPronta) anima(stampEl, 'timbra');
+  }
+  function vibra(ms){
+    try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){}
+  }
+  // fa sfumare la riga prima di rimuoverla
+  function uscitaAnimata(li, fn){
+    if(li.classList.contains('uscendo')) return;
+    if(RIDUCI_MOVIMENTO.matches){ fn(); return; }
+    li.classList.add('uscendo');
+    setTimeout(fn, 190);
+  }
+
+  // "Altro" si apre e si chiude con uno scorrimento morbido
+  const altro = document.querySelector('details.altro');
+  const altroBody = altro.querySelector('.altro-body');
+  let altroAnim = null;
+  altro.querySelector('summary').addEventListener('click', e => {
+    e.preventDefault();
+    if(altroAnim) return;
+    const apri = !altro.open;
+    if(RIDUCI_MOVIMENTO.matches || !altroBody.animate){ altro.open = apri; return; }
+    if(apri) altro.open = true;
+    const cs = getComputedStyle(altroBody);
+    const pieno = { height: altroBody.offsetHeight + 'px', paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1 };
+    const chiuso = { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 };
+    altroBody.style.overflow = 'hidden';
+    const fine = () => {
+      if(!apri) altro.open = false;
+      altroBody.style.overflow = '';
+      altroAnim = null;
+    };
+    altroAnim = altroBody.animate(apri ? [chiuso, pieno] : [pieno, chiuso], { duration: apri ? 240 : 200, easing: apri ? 'ease-out' : 'ease-in' });
+    altroAnim.onfinish = fine;
+    altroAnim.oncancel = fine;
+  });
+
   function normalizzaCampi(){
     limita(colli, 0, COLLI_MAX, true, true);
     limita(persone, 1, PERSONE_MAX, true, true);
@@ -844,18 +941,19 @@
     return historyEntries.length !== hPrima || usciteAnticipate.length !== uPrima;
   }
 
-  function creaHistoryLi(entry){
+  function creaHistoryLi(entry, animato){
     const id = entry.id, delta = Number(entry.delta), totale = Number(entry.totale);
     const li = document.createElement('li');
     const segno = delta > 0 ? '+' : '−';
     const classe = delta > 0 ? 'plus' : 'minus';
     li.dataset.id = id;
+    if(animato && !RIDUCI_MOVIMENTO.matches) li.classList.add('entra-anim');
     li.innerHTML = `
       <span class="h-delta ${classe}">${segno}${Math.abs(delta)}</span>
       <span class="h-total">→ ${totale} colli</span>
       <button type="button" class="h-del" aria-label="Elimina questa modifica">&times;</button>
     `;
-    li.querySelector('.h-del').addEventListener('click', () => {
+    li.querySelector('.h-del').addEventListener('click', () => uscitaAnimata(li, () => {
       const d = parseFloat(delta) || 0;
       const totaleAggiornato = Math.min(COLLI_MAX, Math.max(0, leggi(colli, COLLI_MAX, true) - d));
       colli.value = totaleAggiornato;
@@ -863,7 +961,7 @@
       li.remove();
       calcola();
       saveState();
-    });
+    }));
     return li;
   }
 
@@ -875,7 +973,7 @@
   function registraStorico(delta, nuovoTotale){
     const entry = { id: Date.now() + '-' + Math.random().toString(36).slice(2), delta, totale: nuovoTotale, ts: Date.now() };
     historyEntries.unshift(entry);
-    history.prepend(creaHistoryLi(entry));
+    history.prepend(creaHistoryLi(entry, true));
     saveState();
   }
 
@@ -885,10 +983,10 @@
     const p = leggi(persone, PERSONE_MAX, true);
 
     if(ch <= 0 || p <= 0){
-      oreLavoro.innerHTML = '—';
+      impostaOre('—');
       sogliaBase = '—';
       soglia.textContent = sogliaBase;
-      orarioUscita.textContent = '—';
+      impostaTesto(orarioUscita, '—');
       recalcUscite();
       saveState();
       return;
@@ -901,7 +999,7 @@
     let oreFinal = ore, minFinal = minuti;
     if(minFinal === 60){ oreFinal += 1; minFinal = 0; }
 
-    oreLavoro.innerHTML = `${oreFinal}<small>h</small>${String(minFinal).padStart(2,'0')}<small>min</small>`;
+    impostaOre(`${oreFinal}<small>h</small>${String(minFinal).padStart(2,'0')}<small>min</small>`);
 
     // pagamento a scaglioni di 15 minuti: colli mancanti per raggiungere il prossimo scaglione
     // se si è già esattamente su un multiplo di 15 min, la soglia è raggiunta (0)
@@ -919,9 +1017,9 @@
       const uscitaMin = (inizioMin + durataMin) % (24 * 60);
       const hOut = Math.floor(uscitaMin / 60);
       const mOut = uscitaMin % 60;
-      orarioUscita.textContent = `${String(hOut).padStart(2,'0')}:${String(mOut).padStart(2,'0')}`;
+      impostaTesto(orarioUscita, `${String(hOut).padStart(2,'0')}:${String(mOut).padStart(2,'0')}`);
     } else {
-      orarioUscita.textContent = '—';
+      impostaTesto(orarioUscita, '—');
     }
 
     recalcUscite();
@@ -965,6 +1063,7 @@
     colli.value = nuovoTotale;
     calcola();
     registraStorico(effettivo, nuovoTotale);
+    vibra(15);
   }
 
   $('aggiungiBtn').addEventListener('click', () => modificaColli(+1));
@@ -982,6 +1081,7 @@
   const altroBadge = $('altroBadge');
   const MAX_TURNO_MIN = 12 * 60; // oltre 12 ore dall'inizio = fuori turno
   vincolaCampo(usciteNumInput, 1, PERSONE_MAX, true, null);
+  let ultimaVariazione = null; // l'ultima aggiunta, per farla entrare con animazione
   let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra", n:numero persone}
 
   function toMinuti(hStr){
@@ -1004,6 +1104,10 @@
     usciteListEl.innerHTML = '';
     usciteAnticipate.forEach((ev, idx) => {
       const li = document.createElement('li');
+      if(ev === ultimaVariazione){
+        if(!RIDUCI_MOVIMENTO.matches) li.classList.add('entra-anim');
+        ultimaVariazione = null;
+      }
       const n = ev.n || 1;
       const sx = document.createElement('span');
       const t = document.createElement('span');
@@ -1025,11 +1129,12 @@
       del.className = 'u-del';
       del.setAttribute('aria-label', 'Rimuovi questa variazione');
       del.textContent = '×';
-      del.addEventListener('click', () => {
-        usciteAnticipate.splice(idx, 1);
+      del.addEventListener('click', () => uscitaAnimata(li, () => {
+        const i = usciteAnticipate.indexOf(ev);
+        if(i >= 0) usciteAnticipate.splice(i, 1);
         recalcUscite();
         saveState();
-      });
+      }));
       li.append(sx, del);
       usciteListEl.appendChild(li);
     });
@@ -1057,7 +1162,7 @@
       sogliaNote.textContent = SOGLIA_NOTE_BASE;
       return;
     }
-    uscitaVariazioni.textContent = formatOrario(finishMin);
+    impostaTesto(uscitaVariazioni, formatOrario(finishMin));
     durataVariazioni.textContent = '(' + formatOreMin(durataMin) + ')';
     variazioniRow.hidden = false;
     soglia.textContent = sogliaColli;
@@ -1161,7 +1266,10 @@
     const val = usciteOrarioInput.value;
     if(!val) return;
     const n = Math.max(1, leggi(usciteNumInput, PERSONE_MAX, true));
-    usciteAnticipate.push({ orario: val, tipo: usciteTipoInput.value, n, ts: Date.now() });
+    const nuova = { orario: val, tipo: usciteTipoInput.value, n, ts: Date.now() };
+    usciteAnticipate.push(nuova);
+    ultimaVariazione = nuova;
+    vibra(15);
     usciteOrarioInput.value = '';
     usciteNumInput.value = 1;
     recalcUscite();
@@ -1197,6 +1305,7 @@
   caricaState();
   calcola();
   saveState();
+  appPronta = true;
 
   // se un'altra scheda salva, qui si aggiorna invece di sovrascriverla
   window.addEventListener('storage', e => {

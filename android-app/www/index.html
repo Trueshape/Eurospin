@@ -865,7 +865,14 @@
       .filter(ev => ev !== null)
       .sort((a, b) => a.min - b.min);
 
-    let rate = pTot * ch; // colli/ora con squadra al completo
+    // pTot è il totale della squadra, compresi quelli che entrano dopo:
+    // all'inizio ci sono solo quelli che NON entrano in ritardo
+    const nEntrano = eventi.filter(ev => ev.tipo === 'entra').length;
+    if(nEntrano > pTot){
+      usciteOutputEl.innerHTML = '<span class="uo-empty">Le entrate posticipate sono più delle persone totali.</span>';
+      return;
+    }
+    let rate = (pTot - nEntrano) * ch; // colli/ora con chi è presente dall'inizio
     let colliFatti = 0;
     let tCorrente = inizioMin;
     let finishMin = null;

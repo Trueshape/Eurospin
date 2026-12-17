@@ -260,8 +260,7 @@
     justify-content:center;
     align-items:center;
     gap:12px;
-    padding:0 24px 6px;
-    position:relative;
+    padding:4px 0 12px;
   }
   .st-label{
     font-size:11px;
@@ -592,7 +591,7 @@
     .stamp .flap{ font-size:4.4dvh; margin:1px 0; }
     .stamp .flap small{ font-size:1.95dvh; }
 
-    .stagione{ padding:0 4vw 0.6dvh; gap:10px; }
+    .stagione{ padding:0.3dvh 0 1dvh; gap:10px; }
     .st-label{ font-size:1.3dvh; }
     .st-label small{ font-size:1.1dvh; }
     .exit-row{ flex:0 0 auto; padding:0.5dvh 4vw 1.2dvh; gap:5px; }
@@ -627,15 +626,6 @@
   <div class="tag">
     <div class="tape tape-left"></div>
     <div class="tape tape-right"></div>
-
-    <div class="stagione">
-      <span class="st-label" id="stInv">Invernale<small>20:00</small></span>
-      <label class="switch">
-        <input type="checkbox" id="estivo" role="switch" checked aria-label="Orario estivo (inizio 20:30) o invernale (inizio 20:00)">
-        <span class="switch-track"><span class="switch-knob"></span></span>
-      </label>
-      <span class="st-label" id="stEst">Estivo<small>20:30</small></span>
-    </div>
 
     <div class="manifest">
       <div class="line">
@@ -695,6 +685,15 @@
     <details class="altro">
       <summary>Altro<span id="altroBadge"></span></summary>
       <div class="altro-body">
+      <div class="stagione">
+        <span class="st-label" id="stInv">Invernale<small>20:00</small></span>
+        <label class="switch">
+          <input type="checkbox" id="estivo" role="switch" checked aria-label="Orario estivo (inizio 20:30) o invernale (inizio 20:00)">
+          <span class="switch-track"><span class="switch-knob"></span></span>
+        </label>
+        <span class="st-label" id="stEst">Estivo<small>20:30</small></span>
+      </div>
+
         <div class="uscite-block">
           <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo</small></div>
           <div class="uscite-controls">

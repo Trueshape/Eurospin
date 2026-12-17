@@ -25,6 +25,9 @@
     --tape: rgba(255,255,255,0.55);
   }
   *{box-sizing:border-box;}
+  /* niente scroll orizzontale: i nastri agli angoli escono dallo schermo e vengono tagliati */
+  html{ overflow-x:hidden; overscroll-behavior-x:none; }
+  body{ overflow-x:clip; touch-action: pan-y pinch-zoom; }
   body{
     margin:0;
     min-height:100vh;

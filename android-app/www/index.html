@@ -343,7 +343,7 @@
   .altro summary{
     list-style:none;
     cursor:pointer;
-    padding:20px 30px 10px;
+    padding:22px 30px 24px;
     font-size:11.5px;
     letter-spacing:0.16em;
     text-transform:uppercase;
@@ -599,7 +599,7 @@
     .exit-value{ font-size:2.1dvh; }
 
     .altro{ flex:0 0 auto; margin-top:0; }
-    .altro summary{ padding:1dvh 4vw 0.8dvh; font-size:1.4dvh; }
+    .altro summary{ padding:1.8dvh 4vw 2.4dvh; font-size:1.4dvh; }
     .altro-body{ padding:2px 4vw 1.5dvh; }
     .altro-controls input[type=number]{ width:100%; flex-basis:100%; }
     .uscite-block{ margin-top:12px; padding-top:10px; }
@@ -626,7 +626,7 @@
       <div class="line">
         <span class="label">Colli<small>totale da lavorare</small></span>
         <span class="leader"></span>
-        <span class="val"><input type="number" id="colli" value="1200" min="0" step="1"></span>
+        <span class="val"><input type="number" id="colli" value="1200" min="0" max="5000" step="1" inputmode="numeric"></span>
       </div>
 
       <div class="line">
@@ -635,7 +635,7 @@
         <span class="val">
           <span class="stepper">
             <button type="button" class="step-btn" id="personeMinus" aria-label="Diminuisci persone">&minus;</button>
-            <input type="number" id="persone" value="5" min="1" step="1">
+            <input type="number" id="persone" value="5" min="1" max="99" step="1" inputmode="numeric">
             <button type="button" class="step-btn" id="personePlus" aria-label="Aumenta persone">&plus;</button>
           </span>
         </span>
@@ -644,11 +644,11 @@
       <div class="line">
         <span class="label">Colli/h<small>resa per persona</small></span>
         <span class="leader"></span>
-        <span class="val"><input type="number" id="colliOra" value="60" min="1" step="1"></span>
+        <span class="val"><input type="number" id="colliOra" value="60" min="1" max="1000" step="any" inputmode="decimal"></span>
       </div>
 
       <div class="line">
-        <span class="label">Prossima soglia<small>colli al prossimo quarto d'ora</small></span>
+        <span class="label">Prossima soglia<small id="sogliaNote">colli al prossimo quarto d'ora</small></span>
         <span class="leader"></span>
         <span class="val"><div class="readout" id="soglia">20</div></span>
       </div>
@@ -675,6 +675,7 @@
     <div class="exit-row var-row" id="variazioniRow" hidden>
       <span class="exit-label">Con variazioni</span>
       <span class="exit-value" id="uscitaVariazioni">--:--</span>
+      <span class="exit-label" id="durataVariazioni"></span>
     </div>
 
     <details class="altro">
@@ -693,7 +694,7 @@
           <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo</small></div>
           <div class="uscite-controls">
             <input type="time" id="usciteOrario">
-            <input type="number" id="usciteNum" value="1" min="1" step="1" aria-label="Numero di persone">
+            <input type="number" id="usciteNum" value="1" min="1" max="99" step="1" inputmode="numeric" aria-label="Numero di persone">
             <select id="usciteTipo">
               <option value="esce">Esce prima</option>
               <option value="entra">Entra dopo</option>
@@ -710,7 +711,7 @@
           <div class="uscite-title">Lista manuale colli</div>
           <div class="altro-controls">
             <button type="button" class="delta-btn delta-plus" id="aggiungiBtn">&plus; Aggiungi</button>
-            <input type="number" id="deltaColli" placeholder="0" min="0" step="1">
+            <input type="number" id="deltaColli" placeholder="0" min="0" max="5000" step="1" inputmode="numeric">
             <button type="button" class="delta-btn delta-minus" id="sottraiBtn">&minus; Sottrai</button>
           </div>
           <ul class="history" id="history"></ul>
@@ -730,9 +731,78 @@
   const estivo = $('estivo'), stInv = $('stInv'), stEst = $('stEst');
   const ORARIO_ESTIVO = '20:30', ORARIO_INVERNALE = '20:00';
 
+  // ---- Limiti e validazione dei numeri ----
+  const COLLI_MAX = 5000, PERSONE_MAX = 99, COLLI_ORA_MAX = 1000;
+  let sogliaBase = '—';
+  const SOGLIA_NOTE_BASE = "colli al prossimo quarto d'ora";
+  const sogliaNote = $('sogliaNote');
+
+  // legge un campo numerico: vuoto/non valido = 0, mai sopra il massimo, mai negativo
+  function leggi(el, max, intero){
+    let n = intero ? parseInt(el.value, 10) : parseFloat(el.value);
+    if(!Number.isFinite(n)) return 0;
+    return Math.min(max, Math.max(0, n));
+  }
+
+  // sistema il valore mentre si scrive (finale=false) o quando si esce dal campo (finale=true)
+  function limita(el, min, max, intero, finale){
+    if(el.value === '') return;
+    let n = Number(el.value);
+    if(!Number.isFinite(n)) return;
+    if(intero) n = Math.floor(n);
+    if(n > max) n = max;
+    const minimo = finale ? min : 0;
+    if(n < minimo) n = minimo;
+    if(String(n) !== el.value) el.value = n;
+  }
+
+  function vincolaCampo(el, min, max, intero, dopoModifica){
+    el.addEventListener('keydown', e => {
+      const vietati = intero ? ['.', ',', 'e', 'E', '+', '-'] : ['e', 'E', '+', '-'];
+      if(vietati.includes(e.key)) e.preventDefault();
+    });
+    el.addEventListener('input', () => limita(el, min, max, intero, false));
+    el.addEventListener('change', () => {
+      limita(el, min, max, intero, true);
+      if(dopoModifica) dopoModifica();
+    });
+  }
+
+  function normalizzaCampi(){
+    limita(colli, 0, COLLI_MAX, true, true);
+    limita(persone, 1, PERSONE_MAX, true, true);
+    limita(colliOra, 1, COLLI_ORA_MAX, false, true);
+  }
+
+  // pulizia dei dati letti dal localStorage (valori vecchi, corrotti o manomessi)
+  function pulisciStorico(arr){
+    return (Array.isArray(arr) ? arr : [])
+      .filter(h => h && typeof h === 'object' && Number.isFinite(Number(h.delta)) && Number.isFinite(Number(h.totale)))
+      .map(h => ({
+        id: String(h.id || (Date.now() + '-' + Math.random().toString(36).slice(2))),
+        delta: Number(h.delta),
+        totale: Number(h.totale),
+        ts: Number(h.ts) || 0
+      }));
+  }
+  function pulisciUscite(arr){
+    return (Array.isArray(arr) ? arr : [])
+      .filter(u => u && typeof u === 'object' && /^\d{2}:\d{2}$/.test(String(u.orario)))
+      .map(u => ({
+        orario: String(u.orario),
+        tipo: u.tipo === 'entra' ? 'entra' : 'esce',
+        n: Math.min(PERSONE_MAX, Math.max(1, parseInt(u.n, 10) || 1)),
+        ts: Number(u.ts) || 0
+      }));
+  }
+
+  // lo switch segue l'orario di inizio: 20:30 = estivo, 20:00 = invernale, altro = orario personalizzato
   function aggiornaStagioneLabel(){
-    stEst.classList.toggle('attivo', estivo.checked);
-    stInv.classList.toggle('attivo', !estivo.checked);
+    const t = orarioInizio.value;
+    if(t === ORARIO_ESTIVO) estivo.checked = true;
+    else if(t === ORARIO_INVERNALE) estivo.checked = false;
+    stEst.classList.toggle('attivo', t === ORARIO_ESTIVO);
+    stInv.classList.toggle('attivo', t === ORARIO_INVERNALE);
   }
   const deltaColli = $('deltaColli');
   const history = $('history');
@@ -758,6 +828,9 @@
 
   function pruneScaduti(){
     const ora = Date.now();
+    // orologio spostato indietro: una voce "nel futuro" riparte da adesso, così scade comunque
+    historyEntries.forEach(h => { if(h.ts > ora + 60000) h.ts = ora; });
+    usciteAnticipate.forEach(u => { if(u.ts > ora + 60000) u.ts = ora; });
     const hPrima = historyEntries.length, uPrima = usciteAnticipate.length;
     historyEntries = historyEntries.filter(h => ora - (h.ts || 0) < DODICI_ORE_MS);
     usciteAnticipate = usciteAnticipate.filter(u => ora - (u.ts || 0) < DODICI_ORE_MS);
@@ -765,7 +838,7 @@
   }
 
   function creaHistoryLi(entry){
-    const { id, delta, totale } = entry;
+    const id = entry.id, delta = Number(entry.delta), totale = Number(entry.totale);
     const li = document.createElement('li');
     const segno = delta > 0 ? '+' : '−';
     const classe = delta > 0 ? 'plus' : 'minus';
@@ -777,7 +850,7 @@
     `;
     li.querySelector('.h-del').addEventListener('click', () => {
       const d = parseFloat(delta) || 0;
-      const totaleAggiornato = Math.max(0, (parseFloat(colli.value) || 0) - d);
+      const totaleAggiornato = Math.min(COLLI_MAX, Math.max(0, leggi(colli, COLLI_MAX, true) - d));
       colli.value = totaleAggiornato;
       historyEntries = historyEntries.filter(h => h.id !== id);
       li.remove();
@@ -800,13 +873,14 @@
   }
 
   function calcola(){
-    const c = parseFloat(colli.value) || 0;
-    const ch = parseFloat(colliOra.value) || 0;
-    const p = parseFloat(persone.value) || 0;
+    const c = leggi(colli, COLLI_MAX, true);
+    const ch = leggi(colliOra, COLLI_ORA_MAX, false);
+    const p = leggi(persone, PERSONE_MAX, true);
 
     if(ch <= 0 || p <= 0){
       oreLavoro.innerHTML = '—';
-      soglia.textContent = '—';
+      sogliaBase = '—';
+      soglia.textContent = sogliaBase;
       orarioUscita.textContent = '—';
       recalcUscite();
       saveState();
@@ -827,7 +901,8 @@
     const quarti = Math.ceil(oreTotali / 0.25 - 1e-9);
     const prossimaSogliaOre = quarti * 0.25;
     const colliProxSoglia = Math.max(0, Math.round(prossimaSogliaOre * ch * p - c));
-    soglia.textContent = colliProxSoglia;
+    sogliaBase = String(colliProxSoglia);
+    soglia.textContent = sogliaBase;
 
     // orario di uscita stimato = orario di inizio + ore di lavoro
     if(orarioInizio.value){
@@ -846,7 +921,12 @@
     saveState();
   }
 
+  vincolaCampo(colli, 0, COLLI_MAX, true, calcola);
+  vincolaCampo(persone, 1, PERSONE_MAX, true, calcola);
+  vincolaCampo(colliOra, 1, COLLI_ORA_MAX, false, calcola);
+  vincolaCampo(deltaColli, 0, COLLI_MAX, true, null);
   [colli, colliOra, persone, orarioInizio].forEach(el => el.addEventListener('input', calcola));
+  orarioInizio.addEventListener('input', aggiornaStagioneLabel);
 
   // switch orario estivo (inizio 20:30) / invernale (inizio 20:00)
   estivo.addEventListener('change', () => {
@@ -862,30 +942,26 @@
   });
 
   $('personePlus').addEventListener('click', () => {
-    const val = (parseInt(persone.value) || 0) + 1;
+    const val = Math.min(PERSONE_MAX, (parseInt(persone.value) || 0) + 1);
     persone.value = val;
     calcola();
   });
 
-  $('aggiungiBtn').addEventListener('click', () => {
-    const delta = parseFloat(deltaColli.value) || 0;
-    if(delta === 0) return;
-    const nuovoTotale = Math.max(0, (parseFloat(colli.value) || 0) + delta);
-    colli.value = nuovoTotale;
+  function modificaColli(segno){
+    const delta = leggi(deltaColli, COLLI_MAX, true);
     deltaColli.value = '';
+    if(delta === 0) return;
+    const prima = leggi(colli, COLLI_MAX, true);
+    const nuovoTotale = Math.min(COLLI_MAX, Math.max(0, prima + segno * delta));
+    const effettivo = nuovoTotale - prima; // quanto è cambiato davvero (con i limiti 0 e 5000)
+    if(effettivo === 0) return;
+    colli.value = nuovoTotale;
     calcola();
-    registraStorico(delta, nuovoTotale);
-  });
+    registraStorico(effettivo, nuovoTotale);
+  }
 
-  $('sottraiBtn').addEventListener('click', () => {
-    const delta = parseFloat(deltaColli.value) || 0;
-    if(delta === 0) return;
-    const nuovoTotale = Math.max(0, (parseFloat(colli.value) || 0) - delta);
-    colli.value = nuovoTotale;
-    deltaColli.value = '';
-    calcola();
-    registraStorico(-delta, nuovoTotale);
-  });
+  $('aggiungiBtn').addEventListener('click', () => modificaColli(+1));
+  $('sottraiBtn').addEventListener('click', () => modificaColli(-1));
 
   // ---- Variazioni squadra (uscite anticipate / entrate posticipate) ----
   const usciteOrarioInput = $('usciteOrario');
@@ -895,8 +971,10 @@
   const usciteNumInput = $('usciteNum');
   const variazioniRow = $('variazioniRow');
   const uscitaVariazioni = $('uscitaVariazioni');
+  const durataVariazioni = $('durataVariazioni');
   const altroBadge = $('altroBadge');
   const MAX_TURNO_MIN = 12 * 60; // oltre 12 ore dall'inizio = fuori turno
+  vincolaCampo(usciteNumInput, 1, PERSONE_MAX, true, null);
   let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra", n:numero persone}
 
   function toMinuti(hStr){
@@ -920,17 +998,32 @@
     usciteAnticipate.forEach((ev, idx) => {
       const li = document.createElement('li');
       const n = ev.n || 1;
-      const tipoLabel = (ev.tipo === 'entra' ? 'Entra' : 'Esce') + (n > 1 ? ' ×' + n : '');
-      const fuori = fuoriTurno(ev);
-      li.innerHTML = `
-        <span><span class="u-time">${ev.orario}</span><span class="u-tipo ${ev.tipo}">${tipoLabel}</span>${fuori ? '<span class="u-warn" title="Più di 12 ore dopo l\'inizio turno: ignorata nel calcolo">⚠ fuori turno</span>' : ''}</span>
-        <button type="button" class="u-del" aria-label="Rimuovi questa variazione">&times;</button>
-      `;
-      li.querySelector('.u-del').addEventListener('click', () => {
+      const sx = document.createElement('span');
+      const t = document.createElement('span');
+      t.className = 'u-time';
+      t.textContent = ev.orario;
+      const tp = document.createElement('span');
+      tp.className = 'u-tipo ' + (ev.tipo === 'entra' ? 'entra' : 'esce');
+      tp.textContent = (ev.tipo === 'entra' ? 'Entra' : 'Esce') + (n > 1 ? ' ×' + n : '');
+      sx.append(t, tp);
+      if(fuoriTurno(ev)){
+        const w = document.createElement('span');
+        w.className = 'u-warn';
+        w.title = "Più di 12 ore dopo l'inizio turno: ignorata nel calcolo";
+        w.textContent = '⚠ fuori turno';
+        sx.append(w);
+      }
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'u-del';
+      del.setAttribute('aria-label', 'Rimuovi questa variazione');
+      del.textContent = '×';
+      del.addEventListener('click', () => {
         usciteAnticipate.splice(idx, 1);
         recalcUscite();
         saveState();
       });
+      li.append(sx, del);
       usciteListEl.appendChild(li);
     });
     altroBadge.textContent = usciteAnticipate.length ? ` · ${usciteAnticipate.length} variazion${usciteAnticipate.length === 1 ? 'e' : 'i'}` : '';
@@ -950,13 +1043,18 @@
     return `${String(h).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
   }
 
-  function mostraVariazioniTop(finishMin){
+  function mostraVariazioniTop(finishMin, durataMin, sogliaColli){
     if(finishMin === null){
       variazioniRow.hidden = true;
+      soglia.textContent = sogliaBase;
+      sogliaNote.textContent = SOGLIA_NOTE_BASE;
       return;
     }
     uscitaVariazioni.textContent = formatOrario(finishMin);
+    durataVariazioni.textContent = '(' + formatOreMin(durataMin) + ')';
     variazioniRow.hidden = false;
+    soglia.textContent = sogliaColli;
+    sogliaNote.textContent = 'con variazioni squadra';
   }
 
   function recalcUscite(){
@@ -968,9 +1066,9 @@
       return;
     }
 
-    const c = parseFloat(colli.value) || 0;
-    const ch = parseFloat(colliOra.value) || 0;
-    const pTot = parseInt(persone.value) || 0;
+    const c = leggi(colli, COLLI_MAX, true);
+    const ch = leggi(colliOra, COLLI_ORA_MAX, false);
+    const pTot = leggi(persone, PERSONE_MAX, true);
     const inizioMin = toMinuti(orarioInizio.value);
 
     if(c <= 0 || ch <= 0 || pTot <= 0 || inizioMin === null){
@@ -1044,7 +1142,7 @@
     const prossimaSogliaMinUscite = quartiUscite * 15;
     const colliProxSogliaUscite = Math.max(0, Math.round((prossimaSogliaMinUscite - durataTotaleMin) / 60 * rate));
 
-    mostraVariazioniTop(finishMin);
+    mostraVariazioniTop(finishMin, durataTotaleMin, colliProxSogliaUscite);
     usciteOutputEl.innerHTML =
       `Nuova durata stimata: <strong>${formatOreMin(durataTotaleMin)}</strong><br>` +
       `Uscita team stimata: <strong>${formatOrario(finishMin)}</strong><br>` +
@@ -1055,7 +1153,7 @@
   $('usciteAddBtn').addEventListener('click', () => {
     const val = usciteOrarioInput.value;
     if(!val) return;
-    const n = Math.max(1, parseInt(usciteNumInput.value) || 1);
+    const n = Math.max(1, leggi(usciteNumInput, PERSONE_MAX, true));
     usciteAnticipate.push({ orario: val, tipo: usciteTipoInput.value, n, ts: Date.now() });
     usciteOrarioInput.value = '';
     usciteNumInput.value = 1;
@@ -1074,13 +1172,14 @@
         if(state.persone !== undefined && state.persone !== '') persone.value = state.persone;
         if(state.orarioInizio) orarioInizio.value = state.orarioInizio;
         if(typeof state.estivo === 'boolean') estivo.checked = state.estivo;
-        historyEntries = Array.isArray(state.history) ? state.history : [];
-        usciteAnticipate = Array.isArray(state.uscite) ? state.uscite : [];
+        historyEntries = pulisciStorico(state.history);
+        usciteAnticipate = pulisciUscite(state.uscite);
       }
     }catch(e){
       historyEntries = [];
       usciteAnticipate = [];
     }
+    normalizzaCampi();
     pruneScaduti();
     renderHistoryFromStorage();
     renderUscite();
@@ -1091,6 +1190,13 @@
   caricaState();
   calcola();
   saveState();
+
+  // se un'altra scheda salva, qui si aggiorna invece di sovrascriverla
+  window.addEventListener('storage', e => {
+    if(e.key !== STORAGE_KEY) return;
+    caricaState();
+    calcola();
+  });
 
   // rimuove automaticamente dallo storico e dalle variazioni squadra le voci più vecchie di 12h
   setInterval(() => {

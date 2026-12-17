@@ -165,6 +165,10 @@
   input[type=number]::-webkit-inner-spin-button{
     -webkit-appearance:none; margin:0;
   }
+  /* orario: icona dell'orologio più piccola e vicina, così l'ultima cifra non viene tagliata */
+  input[type=time]::-webkit-datetime-edit{ padding:0; }
+  input[type=time]::-webkit-datetime-edit-fields-wrapper{ padding:0; }
+  input[type=time]::-webkit-calendar-picker-indicator{ margin:0 0 0 4px; padding:0; width:16px; height:16px; flex:0 0 16px; }
   input[type=number]:focus, input[type=time]:focus{
     border-color: var(--stamp-red);
     background:#fff;
@@ -580,8 +584,8 @@
     .leader{ display:none; }
     .val{ margin-left:auto; }
 
-    input[type=number], input[type=time], .readout{ width:20vw; min-width:88px; font-size:1.8dvh; padding:0.7dvh 6px; }
-    .stepper{ width:20vw; min-width:88px; gap:3px; }
+    input[type=number], input[type=time], .readout{ width:26vw; min-width:112px; font-size:1.8dvh; padding:0.7dvh 6px; }
+    .stepper{ width:26vw; min-width:112px; gap:3px; }
     .stepper input[type=number]{ padding:0.7dvh 2px; }
     .step-btn{ flex:0 0 3.2dvh; width:3.2dvh; height:3.2dvh; font-size:1.7dvh; }
 

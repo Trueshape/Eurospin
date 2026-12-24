@@ -560,6 +560,33 @@
     font-family: Arial, sans-serif;
   }
 
+  /* dettaglio dei calcoli, tratto per tratto */
+  .altro .calcoli{
+    border-top:1px dotted var(--line);
+    margin-top:10px;
+    font-family:'Courier New', monospace;
+    font-size:13px;
+    line-height:1.45;
+    color: var(--ink);
+  }
+  .altro .calcoli[hidden]{ display:none; }
+  .altro .calcoli summary{
+    padding:12px 0;
+    font:700 12.5px Arial, sans-serif;
+    letter-spacing:0;
+    text-transform:none;
+    color: var(--ink);
+  }
+  .altro .calcoli:not([open]) summary::after{ content:"+"; }
+  .calcoli .c-riga{ display:flex; justify-content:space-between; gap:12px; }
+  .calcoli .c-riga span:last-child{ text-align:right; }
+  .calcoli .c-tratto{ padding:8px 0; border-top:1px dotted var(--line); }
+  .calcoli .c-tratto:first-child{ border-top:0; padding-top:0; }
+  .calcoli .c-tratto .c-riga:first-child{ font-weight:700; }
+  .calcoli .c-soft{ color: var(--ink-soft); }
+  .calcoli .c-totale{ padding:8px 0; border-top:1.5px solid var(--ink); font-weight:700; }
+  .calcoli .c-diff{ color: var(--stamp-red); font-weight:700; }
+
   @media (max-width:480px){
     html, body{ min-height:100%; }
     body{
@@ -752,6 +779,10 @@
           <div class="uscite-output" id="usciteOutput">
             <span class="uo-empty">Nessuna variazione inserita.</span>
           </div>
+          <details class="calcoli" id="calcoli" hidden>
+            <summary>Come si arriva a questo orario</summary>
+            <div id="calcoliCorpo"></div>
+          </details>
         </div>
 
         <div class="uscite-block">
@@ -1068,6 +1099,7 @@
   const usciteListEl = $('usciteList');
   const usciteOutputEl = $('usciteOutput');
   const usciteNumInput = $('usciteNum');
+  const calcoliEl = $('calcoli'), calcoliCorpo = $('calcoliCorpo');
   const variazioniRow = $('variazioniRow');
   const uscitaVariazioni = $('uscitaVariazioni');
   const durataVariazioni = $('durataVariazioni');
@@ -1157,8 +1189,35 @@
     sogliaNote.textContent = 'con variazioni squadra';
   }
 
+  // dettaglio dei calcoli: un blocco per ogni tratto con le stesse persone presenti.
+  // Si arrotondano i valori progressivi, così la somma dei tratti dà sempre il totale.
+  function mostraCalcoli(tratti, inizioMin, colliTot, resa, squadra){
+    const riga = (sx, dx, cls) => `<div class="c-riga ${cls || ''}"><span>${sx}</span><span>${dx}</span></div>`;
+    const resaTesto = resa.toLocaleString('it-IT', { maximumFractionDigits: 2 });
+    let minPrec = 0, colliPrec = 0, colliEsatti = 0, html = '';
+    tratti.forEach((t, i) => {
+      colliEsatti += t.colli;
+      const minFine = Math.round(t.fine - inizioMin);
+      const colliFine = i === tratti.length - 1 ? colliTot : Math.round(colliEsatti);
+      html += '<div class="c-tratto">' +
+        riga(`${formatOrario(inizioMin + minPrec)} – ${formatOrario(inizioMin + minFine)}`, formatOreMin(minFine - minPrec)) +
+        riga(`${t.persone} person${t.persone === 1 ? 'a' : 'e'} × ${resaTesto} colli/h`, `${colliFine - colliPrec} colli`, 'c-soft') +
+        '</div>';
+      minPrec = minFine;
+      colliPrec = colliFine;
+    });
+    const baseMin = Math.round(colliTot / (resa * squadra) * 60);
+    const diff = minPrec - baseMin;
+    html += riga(`Totale ${formatOreMin(minPrec)}`, `${colliTot} colli`, 'c-totale') +
+      riga('Senza variazioni', `${formatOreMin(baseMin)} → ${formatOrario(inizioMin + baseMin)}`, 'c-soft') +
+      riga('Differenza', diff === 0 ? 'nessuna' : `+${diff < 60 ? diff + ' min' : formatOreMin(diff)}`, 'c-diff');
+    calcoliCorpo.innerHTML = html;
+    calcoliEl.hidden = false;
+  }
+
   function recalcUscite(){
     mostraVariazioniTop(null);
+    calcoliEl.hidden = true;
     renderUscite();
 
     if(usciteAnticipate.length === 0){
@@ -1207,6 +1266,13 @@
     let colliFatti = 0;
     let tCorrente = inizioMin;
     let finishMin = null;
+    let presenti = pTot - nEntrano;
+    const tratti = []; // {fine, persone, colli} per il dettaglio dei calcoli
+    const aggiungiTratto = (fine, colliTratto) => {
+      const ultimo = tratti[tratti.length - 1];
+      if(ultimo && ultimo.persone === presenti){ ultimo.fine = fine; ultimo.colli += colliTratto; }
+      else tratti.push({ fine, persone: presenti, colli: colliTratto });
+    };
 
     for(const ev of eventi){
       const durataMin = ev.min - tCorrente;
@@ -1216,12 +1282,15 @@
           const rimanenti = c - colliFatti;
           const minutiNecessari = (rimanenti / rate) * 60;
           finishMin = tCorrente + minutiNecessari;
+          aggiungiTratto(finishMin, rimanenti);
           break;
         }
         colliFatti += capacita;
+        aggiungiTratto(ev.min, capacita);
       }
       tCorrente = ev.min;
       rate += (ev.tipo === 'entra' ? 1 : -1) * ev.n * ch;
+      presenti += (ev.tipo === 'entra' ? 1 : -1) * ev.n;
       if(rate <= 0) break;
     }
 
@@ -1233,6 +1302,7 @@
       const rimanenti = c - colliFatti;
       const minutiNecessari = (rimanenti / rate) * 60;
       finishMin = tCorrente + minutiNecessari;
+      aggiungiTratto(finishMin, rimanenti);
     }
 
     const durataTotaleMin = finishMin - inizioMin;
@@ -1248,6 +1318,7 @@
       `Uscita team stimata: <strong>${formatOrario(finishMin)}</strong><br>` +
       `Colli alla prossima soglia: <strong>${colliProxSogliaUscite}</strong>` +
       (ignorate ? `<br><span class="uo-empty">${ignorate} variazion${ignorate === 1 ? 'e ignorata' : 'i ignorate'} (fuori turno)</span>` : '');
+    mostraCalcoli(tratti, inizioMin, c, ch, pTot);
   }
 
   $('usciteAddBtn').addEventListener('click', () => {

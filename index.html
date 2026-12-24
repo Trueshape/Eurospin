@@ -765,13 +765,14 @@
       </div>
 
         <div class="uscite-block">
-          <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo</small></div>
+          <div class="uscite-title">Variazioni squadra<small>ricalcola l'uscita se qualcuno esce prima o entra dopo; «Rientra» è per chi era già uscito, ad esempio in pausa</small></div>
           <div class="uscite-controls">
             <input type="time" id="usciteOrario">
             <input type="number" id="usciteNum" value="1" min="1" max="9" step="1" inputmode="numeric" aria-label="Numero di persone">
             <select id="usciteTipo">
               <option value="esce">Esce prima</option>
-              <option value="entra">Entra dopo</option>
+              <option value="entra" selected>Entra dopo</option>
+              <option value="rientra">Rientra</option>
             </select>
             <button type="button" class="delta-btn" id="usciteAddBtn">&plus; Aggiungi</button>
           </div>
@@ -779,7 +780,7 @@
           <div class="uscite-output" id="usciteOutput">
             <span class="uo-empty">Nessuna variazione inserita.</span>
           </div>
-          <details class="calcoli" id="calcoli" hidden>
+          <details class="calcoli" id="calcoli" open hidden>
             <summary>Come si arriva a questo orario</summary>
             <div id="calcoliCorpo"></div>
           </details>
@@ -914,12 +915,14 @@
         ts: Number(h.ts) || 0
       }));
   }
+  // entra = assente dall'inizio, arriva dopo; rientra = era presente, è uscito e torna
+  const TIPI_VARIAZIONE = { esce: 'Esce', entra: 'Entra', rientra: 'Rientra' };
   function pulisciUscite(arr){
     return (Array.isArray(arr) ? arr : [])
       .filter(u => u && typeof u === 'object' && /^\d{2}:\d{2}$/.test(String(u.orario)))
       .map(u => ({
         orario: String(u.orario),
-        tipo: u.tipo === 'entra' ? 'entra' : 'esce',
+        tipo: TIPI_VARIAZIONE[u.tipo] ? u.tipo : 'esce',
         n: Math.min(PERSONE_MAX, Math.max(1, parseInt(u.n, 10) || 1)),
         ts: Number(u.ts) || 0
       }));
@@ -1106,7 +1109,7 @@
   const altroBadge = $('altroBadge');
   const MAX_TURNO_MIN = 12 * 60; // oltre 12 ore dall'inizio = fuori turno
   vincolaCampo(usciteNumInput, 1, PERSONE_MAX, true, null);
-  let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra", n:numero persone}
+  let usciteAnticipate = []; // array di {orario:"HH:MM", tipo:"esce"|"entra"|"rientra", n:numero persone}
 
   function toMinuti(hStr){
     if(!hStr) return null;
@@ -1134,8 +1137,8 @@
       t.className = 'u-time';
       t.textContent = ev.orario;
       const tp = document.createElement('span');
-      tp.className = 'u-tipo ' + (ev.tipo === 'entra' ? 'entra' : 'esce');
-      tp.textContent = (ev.tipo === 'entra' ? 'Entra' : 'Esce') + (n > 1 ? ' ×' + n : '');
+      tp.className = 'u-tipo ' + (ev.tipo === 'esce' ? 'esce' : 'entra');
+      tp.textContent = TIPI_VARIAZIONE[ev.tipo] + (n > 1 ? ' ×' + n : '');
       sx.append(t, tp);
       if(fuoriTurno(ev)){
         const w = document.createElement('span');
@@ -1201,7 +1204,7 @@
       const colliFine = i === tratti.length - 1 ? colliTot : Math.round(colliEsatti);
       html += '<div class="c-tratto">' +
         riga(`${formatOrario(inizioMin + minPrec)} – ${formatOrario(inizioMin + minFine)}`, formatOreMin(minFine - minPrec)) +
-        riga(`${t.persone} person${t.persone === 1 ? 'a' : 'e'} × ${resaTesto} colli/h`, `${colliFine - colliPrec} colli`, 'c-soft') +
+        riga(t.persone === 0 ? 'nessuno presente' : `${t.persone} person${t.persone === 1 ? 'a' : 'e'} × ${resaTesto} colli/h`, `${colliFine - colliPrec} colli`, 'c-soft') +
         '</div>';
       minPrec = minFine;
       colliPrec = colliFine;
@@ -1248,7 +1251,7 @@
         return { min: inizioMin + delta, tipo: ev.tipo, n: ev.n || 1 };
       })
       .filter(ev => ev !== null)
-      .sort((a, b) => (a.min - b.min) || ((a.tipo === 'entra' ? 0 : 1) - (b.tipo === 'entra' ? 0 : 1)));
+      .sort((a, b) => (a.min - b.min) || ((a.tipo === 'esce' ? 1 : 0) - (b.tipo === 'esce' ? 1 : 0)));
 
     if(eventi.length === 0){
       usciteOutputEl.innerHTML = '<span class="uo-empty">Tutte le variazioni sono fuori turno (oltre 12 ore dall\'inizio): controlla gli orari.</span>';
@@ -1267,6 +1270,7 @@
     let tCorrente = inizioMin;
     let finishMin = null;
     let presenti = pTot - nEntrano;
+    let fuori = 0; // usciti che possono ancora rientrare
     const tratti = []; // {fine, persone, colli} per il dettaglio dei calcoli
     const aggiungiTratto = (fine, colliTratto) => {
       const ultimo = tratti[tratti.length - 1];
@@ -1278,7 +1282,7 @@
       const durataMin = ev.min - tCorrente;
       if(durataMin > 0){
         const capacita = rate * (durataMin / 60);
-        if(colliFatti + capacita >= c){
+        if(rate > 0 && colliFatti + capacita >= c - 1e-6){ // tolleranza per i decimali
           const rimanenti = c - colliFatti;
           const minutiNecessari = (rimanenti / rate) * 60;
           finishMin = tCorrente + minutiNecessari;
@@ -1289,9 +1293,19 @@
         aggiungiTratto(ev.min, capacita);
       }
       tCorrente = ev.min;
-      rate += (ev.tipo === 'entra' ? 1 : -1) * ev.n * ch;
-      presenti += (ev.tipo === 'entra' ? 1 : -1) * ev.n;
-      if(rate <= 0) break;
+      if(ev.tipo === 'esce'){ presenti -= ev.n; fuori += ev.n; }
+      else {
+        presenti += ev.n;
+        if(ev.tipo === 'rientra') fuori -= ev.n;
+      }
+      const errore = presenti < 0 ? 'escono più persone di quelle presenti'
+        : fuori < 0 ? 'rientrano più persone di quelle uscite' : '';
+      if(errore){
+        usciteOutputEl.innerHTML = `<span class="uo-empty">Alle ${formatOrario(ev.min)} ${errore}: controlla le variazioni.</span>`;
+        return;
+      }
+      // se non c'è nessuno il lavoro si ferma e riprende alla prossima entrata
+      rate = presenti * ch;
     }
 
     if(finishMin === null){
@@ -1329,6 +1343,7 @@
     vibra(VIBRAZIONE_MS);
     usciteOrarioInput.value = '';
     usciteNumInput.value = 1;
+    calcoliEl.open = true; // a ogni aggiunta si vede subito il calcolo
     recalcUscite();
     saveState();
   });
